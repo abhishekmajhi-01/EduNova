@@ -1,9 +1,9 @@
 import React, { useState } from "react";
 import axios from "axios";
 
-const AUTH_API = `${import.meta.env.VITE_API_URL}/api/auth`;
+function Auth({ onLogin, apiUrl }) {
+  const AUTH_API = `${apiUrl}/api/auth`;
 
-function Auth({ onLogin }) {
   const [isLogin, setIsLogin] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -43,6 +43,7 @@ function Auth({ onLogin }) {
   }
 
   // Frontend validation
+
   function validateForm() {
     const namePattern = /^[A-Za-z ]{3,50}$/;
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -189,7 +190,9 @@ function Auth({ onLogin }) {
           </div>
         </div>
 
-        <p className="auth-copyright">© 2026 EduNova. All rights reserved.</p>
+        <p className="auth-copyright">
+          © 2026 EduNova. All rights reserved.
+        </p>
       </div>
 
       {/* RIGHT LOGIN / SIGNUP SECTION */}

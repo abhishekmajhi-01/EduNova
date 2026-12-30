@@ -2,14 +2,27 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Auth from "./Auth";
 
-const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+// BACKEND API CONFIGURATION
+
+const BASE_URL = (
+  import.meta.env.VITE_API_URL ||
+  (import.meta.env.DEV ? "http://localhost:5000" : "")
+)
+  .trim()
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
+
+const API = `${BASE_URL}/api/students`;
+
 function App() {
   // AUTHENTICATION STATES
 
-  const [token, setToken] = useState(localStorage.getItem("edunova_token"));
+  const [token, setToken] = useState(
+    localStorage.getItem("edunova_token")
+  );
 
   const [currentUser, setCurrentUser] = useState(
-    JSON.parse(localStorage.getItem("edunova_user") || "null"),
+    JSON.parse(localStorage.getItem("edunova_user") || "null")
   );
 
   const [students, setStudents] = useState([]);
@@ -30,15 +43,31 @@ function App() {
     status: "Active",
   });
 
+  // AUTHORIZATION HEADERS
+
+  function getAuthHeaders() {
+    return {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    };
+  }
+
   // LOGIN SUCCESS
 
   function handleLogin(data) {
     localStorage.setItem("edunova_token", data.token);
 
-    localStorage.setItem("edunova_user", JSON.stringify(data.user));
+    localStorage.setItem(
+      "edunova_user",
+      JSON.stringify(data.user)
+    );
 
     setToken(data.token);
     setCurrentUser(data.user);
+
+    setError("");
+    setMessage("");
   }
 
   // LOGOUT
@@ -50,28 +79,34 @@ function App() {
     setToken(null);
     setCurrentUser(null);
     setStudents([]);
+    setSearch("");
     setError("");
     setMessage("");
 
-    delete axios.defaults.headers.common.Authorization;
+    resetForm();
   }
 
   // FETCH STUDENTS
 
   async function fetchStudents() {
-    if (!token) return;
+    if (!BASE_URL || !token) return;
 
     setLoading(true);
     setError("");
 
     try {
-      const response = await axios.get(API, {
-        headers: {
-          Authorization: "Bearer " + token,
-        },
-      });
+      const response = await axios.get(
+        API,
+        getAuthHeaders()
+      );
 
-      setStudents(response.data);
+      if (Array.isArray(response.data)) {
+        setStudents(response.data);
+      } else if (Array.isArray(response.data.students)) {
+        setStudents(response.data.students);
+      } else {
+        setError("Invalid student data received from server.");
+      }
     } catch (error) {
       if (error.response?.status === 401) {
         handleLogout();
@@ -80,7 +115,7 @@ function App() {
 
       setError(
         error.response?.data?.message ||
-          "Unable to load students. Check your backend.",
+          "Unable to load students. Check your backend."
       );
     } finally {
       setLoading(false);
@@ -89,26 +124,21 @@ function App() {
 
   // LOAD STUDENTS AFTER LOGIN OR PAGE REFRESH
 
-  useEffect(
-    function () {
-      if (token) {
-        axios.defaults.headers.common.Authorization = "Bearer " + token;
-
-        fetchStudents();
-      }
-    },
-    [token],
-  );
+  useEffect(() => {
+    if (token && BASE_URL) {
+      fetchStudents();
+    }
+  }, [token]);
 
   // HANDLE FORM INPUT
 
   function handleChange(event) {
     const { name, value } = event.target;
 
-    setForm({
-      ...form,
+    setForm((previousForm) => ({
+      ...previousForm,
       [name]: value,
-    });
+    }));
 
     setError("");
     setMessage("");
@@ -156,7 +186,10 @@ function App() {
       return "Email is required";
     }
 
-    if (!emailPattern.test(form.email.trim()) || form.email.length > 100) {
+    if (
+      !emailPattern.test(form.email.trim()) ||
+      form.email.length > 100
+    ) {
       return "Enter a valid email address (maximum 100 characters)";
     }
 
@@ -175,7 +208,7 @@ function App() {
     return "";
   }
 
-  // CREATE AND UPDATE
+  // CREATE AND UPDATE STUDENT
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -202,16 +235,29 @@ function App() {
       let response;
 
       if (editingId) {
-        // UPDATE
+        // UPDATE STUDENT
 
-        response = await axios.put(API + "/" + editingId, studentData);
+        response = await axios.put(
+          `${API}/${editingId}`,
+          studentData,
+          getAuthHeaders()
+        );
       } else {
-        // CREATE
+        // CREATE STUDENT
 
-        response = await axios.post(API, studentData);
+        response = await axios.post(
+          API,
+          studentData,
+          getAuthHeaders()
+        );
       }
 
-      setMessage(response.data.message);
+      setMessage(
+        response.data.message ||
+          (editingId
+            ? "Student updated successfully"
+            : "Student added successfully")
+      );
 
       resetForm();
 
@@ -223,7 +269,8 @@ function App() {
       }
 
       setError(
-        error.response?.data?.message || "Unable to save student information",
+        error.response?.data?.message ||
+          "Unable to save student information"
       );
     }
   }
@@ -254,7 +301,7 @@ function App() {
 
   async function handleDelete(id) {
     const confirmDelete = window.confirm(
-      "Are you sure you want to delete this student?",
+      "Are you sure you want to delete this student?"
     );
 
     if (!confirmDelete) {
@@ -265,9 +312,15 @@ function App() {
     setMessage("");
 
     try {
-      const response = await axios.delete(API + "/" + id);
+      const response = await axios.delete(
+        `${API}/${id}`,
+        getAuthHeaders()
+      );
 
-      setMessage(response.data.message);
+      setMessage(
+        response.data.message ||
+          "Student deleted successfully"
+      );
 
       if (editingId === id) {
         resetForm();
@@ -280,13 +333,16 @@ function App() {
         return;
       }
 
-      setError(error.response?.data?.message || "Unable to delete student");
+      setError(
+        error.response?.data?.message ||
+          "Unable to delete student"
+      );
     }
   }
 
-  // SEARCH
+  // SEARCH STUDENTS
 
-  const filteredStudents = students.filter(function (student) {
+  const filteredStudents = students.filter((student) => {
     const searchText = search.toLowerCase();
 
     return (
@@ -298,16 +354,46 @@ function App() {
 
   // DASHBOARD STATISTICS
 
-  const activeCount = students.filter(function (student) {
-    return student.status === "Active";
-  }).length;
+  const activeCount = students.filter(
+    (student) => student.status === "Active"
+  ).length;
 
   const inactiveCount = students.length - activeCount;
+
+  // CHECK BACKEND ENVIRONMENT VARIABLE
+
+  if (!BASE_URL || BASE_URL === "undefined") {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          textAlign: "center",
+          padding: "20px",
+        }}
+      >
+        <h2>Backend Configuration Error</h2>
+
+        <p>
+          VITE_API_URL is missing. Please configure the
+          backend URL in Vercel and redeploy.
+        </p>
+      </div>
+    );
+  }
 
   // SHOW LOGIN PAGE IF NOT AUTHENTICATED
 
   if (!token) {
-    return <Auth onLogin={handleLogin} />;
+    return (
+      <Auth
+        onLogin={handleLogin}
+        apiUrl={BASE_URL}
+      />
+    );
   }
 
   // MAIN DASHBOARD
@@ -356,8 +442,8 @@ function App() {
             <h1>Student Dashboard</h1>
 
             <p>
-              Welcome back, {currentUser?.name || "User"}! Manage your students
-              in one place.
+              Welcome back, {currentUser?.name || "User"}!
+              Manage your students in one place.
             </p>
           </div>
 
@@ -371,7 +457,10 @@ function App() {
               {currentUser?.name?.charAt(0).toUpperCase()}
             </div>
 
-            <button className="logout-btn" onClick={handleLogout}>
+            <button
+              className="logout-btn"
+              onClick={handleLogout}
+            >
               Logout
             </button>
           </div>
@@ -379,9 +468,17 @@ function App() {
 
         {/* ERROR AND SUCCESS MESSAGES */}
 
-        {error && <div className="dashboard-error">⚠ {error}</div>}
+        {error && (
+          <div className="dashboard-error">
+            ⚠ {error}
+          </div>
+        )}
 
-        {message && <div className="dashboard-success">✓ {message}</div>}
+        {message && (
+          <div className="dashboard-success">
+            ✓ {message}
+          </div>
+        )}
 
         {/* STATISTICS */}
 
@@ -422,19 +519,33 @@ function App() {
         <section className="content-card">
           <div className="section-heading">
             <div>
-              <h2>{editingId ? "Update Student" : "Add New Student"}</h2>
+              <h2>
+                {editingId
+                  ? "Update Student"
+                  : "Add New Student"}
+              </h2>
 
               <p>Enter the student information below.</p>
             </div>
 
             {editingId && (
-              <button className="cancel-btn" type="button" onClick={resetForm}>
+              <button
+                className="cancel-btn"
+                type="button"
+                onClick={resetForm}
+              >
                 Cancel Edit
               </button>
             )}
           </div>
 
-          <form onSubmit={handleSubmit} className="student-form" noValidate>
+          <form
+            onSubmit={handleSubmit}
+            className="student-form"
+            noValidate
+          >
+            {/* FULL NAME */}
+
             <div className="form-group">
               <label>Full Name *</label>
 
@@ -444,11 +555,13 @@ function App() {
                 placeholder="Enter student name"
                 value={form.name}
                 onChange={handleChange}
-                minLength="3"
-                maxLength="50"
+                minLength={3}
+                maxLength={50}
                 required
               />
             </div>
+
+            {/* EMAIL */}
 
             <div className="form-group">
               <label>Email Address *</label>
@@ -459,10 +572,12 @@ function App() {
                 placeholder="Enter email address"
                 value={form.email}
                 onChange={handleChange}
-                maxLength="100"
+                maxLength={100}
                 required
               />
             </div>
+
+            {/* DEPARTMENT */}
 
             <div className="form-group">
               <label>Department *</label>
@@ -478,10 +593,14 @@ function App() {
                 <option value="ECE">ECE</option>
                 <option value="EEE">EEE</option>
                 <option value="IT">IT</option>
-                <option value="Mechanical">Mechanical</option>
+                <option value="Mechanical">
+                  Mechanical
+                </option>
                 <option value="Civil">Civil</option>
               </select>
             </div>
+
+            {/* ACADEMIC YEAR */}
 
             <div className="form-group">
               <label>Academic Year *</label>
@@ -499,6 +618,8 @@ function App() {
               </select>
             </div>
 
+            {/* STATUS */}
+
             <div className="form-group">
               <label>Status *</label>
 
@@ -513,9 +634,16 @@ function App() {
               </select>
             </div>
 
+            {/* SUBMIT BUTTON */}
+
             <div className="form-actions">
-              <button type="submit" className="submit-btn">
-                {editingId ? "Update Student" : "+ Add Student"}
+              <button
+                type="submit"
+                className="submit-btn"
+              >
+                {editingId
+                  ? "Update Student"
+                  : "+ Add Student"}
               </button>
             </div>
           </form>
@@ -536,9 +664,9 @@ function App() {
               type="text"
               placeholder="Search by name, email or department..."
               value={search}
-              onChange={function (event) {
-                setSearch(event.target.value);
-              }}
+              onChange={(event) =>
+                setSearch(event.target.value)
+              }
             />
           </div>
 
@@ -558,79 +686,80 @@ function App() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan="6" className="empty-message">
+                    <td colSpan={6} className="empty-message">
                       Loading students...
                     </td>
                   </tr>
                 ) : filteredStudents.length === 0 ? (
                   <tr>
-                    <td colSpan="6" className="empty-message">
+                    <td colSpan={6} className="empty-message">
                       No students found.
                     </td>
                   </tr>
                 ) : (
-                  filteredStudents.map(function (student) {
-                    return (
-                      <tr key={student._id}>
-                        <td>
-                          <div className="student-name">
-                            <div className="student-avatar">
-                              {student.name.charAt(0).toUpperCase()}
-                            </div>
-
-                            <strong>{student.name}</strong>
+                  filteredStudents.map((student) => (
+                    <tr key={student._id}>
+                      <td>
+                        <div className="student-name">
+                          <div className="student-avatar">
+                            {student.name
+                              .charAt(0)
+                              .toUpperCase()}
                           </div>
-                        </td>
 
-                        <td>{student.email}</td>
+                          <strong>{student.name}</strong>
+                        </div>
+                      </td>
 
-                        <td>{student.course}</td>
+                      <td>{student.email}</td>
 
-                        <td>{student.year}</td>
+                      <td>{student.course}</td>
 
-                        <td>
-                          <span
-                            className={
-                              student.status === "Active"
-                                ? "status active-status"
-                                : "status inactive-status"
+                      <td>{student.year}</td>
+
+                      <td>
+                        <span
+                          className={
+                            student.status === "Active"
+                              ? "status active-status"
+                              : "status inactive-status"
+                          }
+                        >
+                          {student.status}
+                        </span>
+                      </td>
+
+                      <td>
+                        <div className="action-buttons">
+                          <button
+                            className="edit-btn"
+                            onClick={() =>
+                              handleEdit(student)
                             }
                           >
-                            {student.status}
-                          </span>
-                        </td>
+                            Edit
+                          </button>
 
-                        <td>
-                          <div className="action-buttons">
-                            <button
-                              className="edit-btn"
-                              onClick={function () {
-                                handleEdit(student);
-                              }}
-                            >
-                              Edit
-                            </button>
-
-                            <button
-                              className="delete-btn"
-                              onClick={function () {
-                                handleDelete(student._id);
-                              }}
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                          <button
+                            className="delete-btn"
+                            onClick={() =>
+                              handleDelete(student._id)
+                            }
+                          >
+                            Delete
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
 
           <div className="table-footer">
-            Showing {filteredStudents.length} of {students.length} students
+            Showing {filteredStudents.length} of{" "}
+            {students.length} students
           </div>
         </section>
 
