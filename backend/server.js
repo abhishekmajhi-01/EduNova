@@ -10,41 +10,92 @@ dotenv.config();
 
 const app = express();
 
+// CORS configuration
+
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://edunovafrontend-dnepmxg8e-abhishekmajhi-01.vercel.app",
+  process.env.CLIENT_URL,
+]
+  .filter(Boolean)
+  .map((url) => url.trim().replace(/\/+$/, ""));
+
 app.use(
   cors({
-    origin: process.env.CLIENT_URL,
+    origin: allowedOrigins,
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 
 app.use(express.json({ limit: "10kb" }));
 
+// MongoDB connection
+
+let connectionPromise;
+
+async function connectDB() {
+  if (mongoose.connection.readyState === 1) return;
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(process.env.MONGO_URI)
+      .then(() => {
+        console.log("MongoDB Connected Successfully");
+      })
+      .finally(() => {
+        connectionPromise = null;
+      });
+  }
+
+  await connectionPromise;
+}
+
+// Home route
+
 app.get("/", (req, res) => {
   res.send("Welcome to EduNova API");
 });
 
+// Database middleware
+
+app.use("/api", async (req, res, next) => {
+  try {
+    if (!process.env.JWT_SECRET || !process.env.MONGO_URI) {
+      return res.status(500).json({
+        message: "Server configuration is missing",
+      });
+    }
+
+    await connectDB();
+    next();
+  } catch (error) {
+    console.error("MongoDB Connection Error:", error.message);
+
+    res.status(500).json({
+      message: "Database connection failed",
+    });
+  }
+});
+
 // Authentication routes
+
 app.use("/api/auth", authRoutes);
 
 // Protected student routes
+
 app.use("/api/students", studentRoutes);
+
+// Local development
 
 const PORT = process.env.PORT || 5000;
 
-if (!process.env.JWT_SECRET) {
-  console.error("JWT_SECRET is missing in .env");
-  process.exit(1);
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+  });
 }
 
-mongoose
-  .connect(process.env.MONGO_URI)
-  .then(() => {
-    console.log("MongoDB Connected Successfully");
+// Vercel export
 
-    app.listen(PORT, () => {
-      console.log(`Server running at http://localhost:${PORT}`);
-    });
-  })
-  .catch((error) => {
-    console.log("MongoDB Connection Error:", error.message);
-    process.exit(1);
-  });
+export default app;
