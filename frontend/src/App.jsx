@@ -2,8 +2,7 @@ import React, { useEffect, useState } from "react";
 import axios from "axios";
 import Auth from "./Auth";
 
-const API = `${import.meta.env.VITE_API_URL}/api/students`;
-
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 function App() {
   // AUTHENTICATION STATES
 
