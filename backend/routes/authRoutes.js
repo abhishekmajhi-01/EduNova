@@ -6,16 +6,19 @@ import User from "../models/User.js";
 const router = express.Router();
 
 // NAME VALIDATION
+
 function validName(name) {
   return /^[A-Za-z ]{3,50}$/.test(name.trim());
 }
 
 // EMAIL VALIDATION
+
 function validEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
 // PASSWORD VALIDATION
+
 function validPassword(password) {
   return (
     password.length >= 8 &&
@@ -27,6 +30,7 @@ function validPassword(password) {
 }
 
 // SIGNUP API
+
 router.post("/signup", async (req, res) => {
   try {
     const { name, email, password, confirmPassword } = req.body;
@@ -73,7 +77,10 @@ router.post("/signup", async (req, res) => {
     }
 
     // Hash password
+
     const hashedPassword = await bcrypt.hash(password, 12);
+
+    // Create user
 
     const user = await User.create({
       name: name.trim(),
@@ -90,19 +97,28 @@ router.post("/signup", async (req, res) => {
       },
     });
   } catch (error) {
+    console.error("SIGNUP ERROR:", {
+      name: error.name,
+      code: error.code,
+      codeName: error.codeName,
+      fields: Object.keys(error.errors || {}),
+      database: User.db.name,
+    });
+
     if (error.code === 11000) {
       return res.status(409).json({
         message: "Email already registered",
       });
     }
 
-    res.status(500).json({
+    return res.status(500).json({
       message: "Signup failed",
     });
   }
 });
 
 // LOGIN API
+
 router.post("/login", async (req, res) => {
   try {
     const { email, password } = req.body;
@@ -130,6 +146,7 @@ router.post("/login", async (req, res) => {
     }
 
     // Compare password
+
     const isMatch = await bcrypt.compare(password, user.password);
 
     if (!isMatch) {
@@ -139,6 +156,7 @@ router.post("/login", async (req, res) => {
     }
 
     // Generate JWT
+
     const token = jwt.sign(
       {
         id: user._id,
@@ -160,23 +178,17 @@ router.post("/login", async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Signup Error:", {
+    console.error("LOGIN ERROR:", {
       name: error.name,
       code: error.code,
       codeName: error.codeName,
-      fields: Object.keys(error.errors || {}),
       database: User.db.name,
     });
 
-    if (error.code === 11000) {
-      return res.status(409).json({
-        message: "Email already registered",
-      });
-    }
-
-    res.status(500).json({
-      message: "Signup failed",
+    return res.status(500).json({
+      message: "Login failed",
     });
   }
 });
+
 export default router;
