@@ -159,11 +159,13 @@ router.post("/login", async (req, res) => {
         email: user.email,
       },
     });
- } catch (error) {
+  } catch (error) {
     console.error("Signup Error:", {
       name: error.name,
       code: error.code,
       codeName: error.codeName,
+      fields: Object.keys(error.errors || {}),
+      database: User.db.name,
     });
 
     if (error.code === 11000) {
@@ -177,5 +179,4 @@ router.post("/login", async (req, res) => {
     });
   }
 });
-
 export default router;
