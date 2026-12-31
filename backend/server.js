@@ -14,17 +14,26 @@ const app = express();
 
 const allowedOrigins = [
   "http://localhost:5173",
-  "https://edunovafrontend-dnepmxg8e-abhishekmajhi-01.vercel.app",
+  "https://edunovafrontend-hazel.vercel.app",
   process.env.CLIENT_URL,
+  process.env.PREVIEW_URL,
 ]
   .filter(Boolean)
   .map((url) => url.trim().replace(/\/+$/, ""));
 
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin: function (origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      console.log("CORS blocked origin:", origin);
+      return callback(null, false);
+    },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
+    optionsSuccessStatus: 204,
   }),
 );
 
