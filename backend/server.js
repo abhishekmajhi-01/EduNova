@@ -48,9 +48,12 @@ async function connectDB() {
 
   if (!connectionPromise) {
     connectionPromise = mongoose
-      .connect(process.env.MONGO_URI)
+      .connect(process.env.MONGO_URI, {
+        dbName: "edunova",
+      })
       .then(() => {
         console.log("MongoDB Connected Successfully");
+        console.log("Database:", mongoose.connection.name);
       })
       .finally(() => {
         connectionPromise = null;
@@ -95,9 +98,9 @@ app.use("/api/auth", authRoutes);
 
 app.use("/api/students", studentRoutes);
 
-// Local development
-
 const PORT = process.env.PORT || 5000;
+
+// Local development
 
 if (!process.env.VERCEL) {
   app.listen(PORT, () => {
