@@ -159,9 +159,21 @@ router.post("/login", async (req, res) => {
         email: user.email,
       },
     });
-  } catch (error) {
+ } catch (error) {
+    console.error("Signup Error:", {
+      name: error.name,
+      code: error.code,
+      codeName: error.codeName,
+    });
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "Email already registered",
+      });
+    }
+
     res.status(500).json({
-      message: "Login failed",
+      message: "Signup failed",
     });
   }
 });
